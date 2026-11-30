@@ -1,0 +1,268 @@
+
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GILAM PRO</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f2f4f8;color:#202b3c}
+header{background:#142d45;color:white;padding:20px}
+header h2{margin:0}
+main{max-width:900px;margin:auto;padding:16px}
+.card{background:white;padding:18px;border-radius:14px;margin:14px 0;box-shadow:0 2px 9px #0001}
+h3{margin-top:0;color:#174b72}
+input,select,button{width:100%;padding:12px;margin:7px 0;border:1px solid #ccd3dc;border-radius:8px;font-size:16px}
+button{background:#087e70;color:white;border:0;font-weight:bold;cursor:pointer}
+button.secondary{background:#174b72}
+button.red{background:#bd4141}
+.hidden{display:none}
+.carpet{border:1px solid #ddd;padding:12px;border-radius:10px;margin:10px 0}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+nav{display:flex;gap:8px;flex-wrap:wrap}
+nav button{width:auto;flex:1}
+.order{border-bottom:1px solid #ddd;padding:12px 0}
+small{color:#667}
+</style>
+</head>
+<body>
+<header>
+<h2>🧼 GILAM PRO</h2>
+<p>Gilam yuvish sexi boshqaruv tizimi</p>
+</header>
+
+<main>
+<section id="login" class="card">
+<h3>Tizimga kirish</h3>
+<input id="username" placeholder="Login">
+<input id="password" type="password" placeholder="Parol">
+<button onclick="login()">Kirish</button>
+<p id="loginMsg"></p>
+</section>
+
+<section id="dashboard" class="hidden">
+<div class="card">
+<h3 id="welcome">Boshqaruv paneli</h3>
+<nav>
+<button onclick="showPage('orders')">Buyurtmalar</button>
+<button onclick="showPage('newOrder')">Yangi buyurtma</button>
+<button class="red" onclick="logout()">Chiqish</button>
+</nav>
+</div>
+
+<section id="orders" class="card">
+<h3>Buyurtmalar ro‘yxati</h3>
+<button class="secondary" onclick="loadOrders()">Yangilash</button>
+<div id="orderList">Yuklanmoqda...</div>
+</section>
+
+<section id="newOrder" class="card hidden">
+<h3>Yangi buyurtma</h3>
+<input id="customer" placeholder="Mijoz ismi" required>
+<input id="phone" placeholder="Telefon raqami">
+<input id="address" placeholder="Manzil">
+
+<label>Gilamni olish usuli</label>
+<select id="pickup">
+<option value="Mijoz olib keldi">Mijoz olib keldi</option>
+<option value="Haydovchi olib ketadi">Haydovchi olib ketadi</option>
+</select>
+
+<h3>Gilamlar</h3>
+<div id="carpets"></div>
+<button class="secondary" onclick="addCarpet()">+ Gilam qo‘shish</button>
+
+<div class="row">
+<div>
+<label>1 m² narxi (so‘m)</label>
+<input id="price" type="number" value="10000" oninput="calculate()">
+</div>
+<div>
+<label>To‘lov turi</label>
+<select id="payment">
+<option>Naqd</option>
+<option>Karta</option>
+<option>Qarz</option>
+</select>
+</div>
+</div>
+
+<h3>Jami: <span id="total">0</span> so‘m</h3>
+<button onclick="saveOrder()">Buyurtmani saqlash</button>
+<p id="saveMsg"></p>
+</section>
+</section>
+</main>
+
+<script>
+const API = location.origin;
+let token = localStorage.getItem('gilam_token');
+let carpetCount = 0;
+
+async function request(url, options={}) {
+  const response = await fetch(API + url, {
+    ...options,
+    headers:{
+      'Content-Type':'application/json',
+      ...(token ? {Authorization:'Bearer '+token}: {}),
+      ...(options.headers || {})
+    }
+  });
+  const data = await response.json();
+  if(!response.ok) throw new Error(data.error || 'Xatolik yuz berdi');
+  return data;
+}
+
+async function login(){
+  const msg=document.getElementById('loginMsg');
+  try{
+    const data=await request('/api/auth/login',{
+      method:'POST',
+      body:JSON.stringify({
+        username:document.getElementById('username').value,
+        password:document.getElementById('password').value
+      })
+    });
+    token=data.token;
+    localStorage.setItem('gilam_token',token);
+    openDashboard(data.user);
+  }catch(e){msg.textContent=e.message;}
+}
+
+function openDashboard(user){
+  document.getElementById('login').classList.add('hidden');
+  document.getElementById('dashboard').classList.remove('hidden');
+  document.getElementById('welcome').textContent='Xush kelibsiz, '+user.name;
+  showPage('orders');
+  loadOrders();
+}
+
+function logout(){
+  localStorage.removeItem('gilam_token');
+  token=null;
+  location.reload();
+}
+
+function showPage(id){
+  document.getElementById('orders').classList.toggle('hidden',id!=='orders');
+  document.getElementById('newOrder').classList.toggle('hidden',id!=='newOrder');
+}
+
+function addCarpet(){
+  carpetCount++;
+  const div=document.createElement('div');
+  div.className='carpet';
+  div.innerHTML=`
+    <b>Gilam ${carpetCount}</b>
+    <input class="kind" placeholder="Gilam turi yoki rangi">
+    <div class="row">
+      <input class="width" type="number" step="0.01" placeholder="Eni (metr)" oninput="calculate()">
+      <input class="height" type="number" step="0.01" placeholder="Uzunligi (metr)" oninput="calculate()">
+    </div>
+    <small class="area">Maydoni: 0 m²</small>
+    <button class="red" onclick="this.parentElement.remove();calculate()">O‘chirish</button>
+  `;
+  document.getElementById('carpets').appendChild(div);
+  calculate();
+}
+
+function calculate(){
+  let total=0;
+  document.querySelectorAll('.carpet').forEach(c=>{
+    const w=Number(c.querySelector('.width').value)||0;
+    const h=Number(c.querySelector('.height').value)||0;
+    const area=w*h;
+    c.querySelector('.area').textContent='Maydoni: '+area.toFixed(2)+' m²';
+    total+=area;
+  });
+  total*=Number(document.getElementById('price').value)||0;
+  document.getElementById('total').textContent=total.toLocaleString('uz-UZ');
+  return total;
+}
+
+async function saveOrder(){
+  const carpets=[...document.querySelectorAll('.carpet')].map(c=>({
+    type:c.querySelector('.kind').value,
+    width:Number(c.querySelector('.width').value),
+    height:Number(c.querySelector('.height').value),
+    area:Number(c.querySelector('.width').value)*Number(c.querySelector('.height').value)
+  }));
+  if(!document.getElementById('customer').value.trim()){
+    alert('Mijoz ismini kiriting');return;
+  }
+  if(!carpets.length || carpets.some(c=>!c.width||!c.height)){
+    alert('Gilam o‘lchamlarini to‘liq kiriting');return;
+  }
+  const order={
+    id:'GP-'+Date.now(),
+    customer:document.getElementById('customer').value,
+    phone:document.getElementById('phone').value,
+    address:document.getElementById('address').value,
+    pickup:document.getElementById('pickup').value,
+    carpets,
+    pricePerMeter:Number(document.getElementById('price').value),
+    total:calculate(),
+    payment:document.getElementById('payment').value,
+    status:'Qabul qilindi',
+    createdAt:new Date().toISOString()
+  };
+  try{
+    await request('/api/sync',{
+      method:'POST',
+      body:JSON.stringify({records:[{
+        collection:'orders',
+        key:order.id,
+        branchId:'branch-1',
+        data:order
+      }]})
+    });
+    document.getElementById('saveMsg').textContent='Buyurtma saqlandi!';
+    document.getElementById('customer').value='';
+    document.getElementById('phone').value='';
+    document.getElementById('address').value='';
+    document.getElementById('carpets').innerHTML='';
+    carpetCount=0;
+    calculate();
+    loadOrders();
+    showPage('orders');
+  }catch(e){
+    document.getElementById('saveMsg').textContent=e.message;
+  }
+}
+
+async function loadOrders(){
+  const list=document.getElementById('orderList');
+  list.textContent='Yuklanmoqda...';
+  try{
+    const data=await request('/api/sync');
+    const orders=data.records.filter(r=>r.collection==='orders');
+    list.innerHTML='';
+    if(!orders.length){
+      list.textContent='Hozircha buyurtmalar yo‘q';
+      return;
+    }
+    orders.reverse().forEach(r=>{
+      const o=r.data;
+      const div=document.createElement('div');
+      div.className='order';
+      const title=document.createElement('b');
+      title.textContent=o.id+' — '+o.customer;
+      const details=document.createElement('p');
+      details.textContent=(o.carpets||[]).length+' ta gilam | '+Number(o.total||0).toLocaleString('uz-UZ')+' so‘m';
+      const status=document.createElement('small');
+      status.textContent=o.status+' | '+o.payment;
+      div.append(title,details,status);
+      list.appendChild(div);
+    });
+  }catch(e){list.textContent=e.message;}
+}
+
+addCarpet();
+if(token){
+  request('/api/sync').then(()=>openDashboard({name:'Foydalanuvchi'}))
+    .catch(()=>logout());
+}
+</script>
+</body>
+</html>
