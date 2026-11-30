@@ -46,6 +46,7 @@ const app = express();
 app.use(helmet());
 app.use(cors({ origin: ORIGIN === '*' ? true : ORIGIN.split(',').map(x=>x.trim()) }));
 app.use(express.json({limit:'2mb'}));
+app.use(express.static('public'));
 const allowedCollections = new Set(['orders','customers','cash','debts','prices','branches','production','driverJobs','driverSettlements','attendance','payroll','bonuses','payAdjustments','payRuns']);
 const roles = new Set(['director','admin','operator','cashier','driver','worker','branch_manager']);
 const now = () => new Date().toISOString();
