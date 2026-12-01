@@ -35,11 +35,17 @@ CREATE TABLE IF NOT EXISTS audit (
 
 const adminUsername=process.env.ADMIN_USERNAME;
 const adminPassword=process.env.ADMIN_PASSWORD;
+
 if(adminUsername && adminPassword){
   const existing=db.prepare('SELECT username FROM users WHERE username=?').get(adminUsername);
-  if(!existing){
+  const passwordHash=bcrypt.hashSync(adminPassword,12);
+
+  if(existing){
+    db.prepare('UPDATE users SET password_hash=?, active=1 WHERE username=?')
+      .run(passwordHash,adminUsername);
+  } else {
     db.prepare('INSERT INTO users(username,name,password_hash,role,branch_id,created_at) VALUES(?,?,?,?,?,?)')
-      .run(adminUsername,process.env.ADMIN_NAME||'Bosh direktor',bcrypt.hashSync(adminPassword,12),'director',null,new Date().toISOString());
+      .run(adminUsername,process.env.ADMIN_NAME||'Bosh direktor',passwordHash,'director',null,new Date().toISOString());
   }
 }
 const app = express();
