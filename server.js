@@ -49,7 +49,9 @@ if(adminUsername && adminPassword){
   }
 }
 const app = express();
-app.use(helmet());
+// This app currently uses inline <script> code and onclick handlers in public/index.html.
+// Keep Helmet's other protections, but disable CSP until the frontend uses nonces/hashes.
+app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors({ origin: ORIGIN === '*' ? true : ORIGIN.split(',').map(x=>x.trim()) }));
 app.use(express.json({limit:'2mb'}));
 app.use(express.static('public'));
